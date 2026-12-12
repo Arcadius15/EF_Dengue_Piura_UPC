@@ -1,0 +1,10 @@
+# CSV (originales grandes y generados por el pipeline)
+*.csv
+
+# Salidas del pipeline (solo contienen CSV)
+data/
+salida/
+
+# Python
+__pycache__/
+

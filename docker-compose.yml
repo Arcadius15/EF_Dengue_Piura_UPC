@@ -1,0 +1,6 @@
+services:
+  analitica:
+    build: .
+    volumes:
+      - .:/app
+    command: python src/run_all.py
