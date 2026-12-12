@@ -7,6 +7,14 @@ y sin Spark/NiFi (el volumen no lo justifica).
 
 ## Cómo ejecutar todo
 
+**Terminal (Windows) o doble clic:** `correr.bat` — usa Docker si está
+disponible y, si no, Python local con uv (crea `.venv`).
+
+**VS Code:** abrir la carpeta y ejecutar la tarea **Correr pipeline (Docker o
+uv)** (Terminal → Ejecutar tarea…), que llama al mismo script.
+
+**Directo con Docker:**
+
 ```bash
 docker compose up --build
 ```
