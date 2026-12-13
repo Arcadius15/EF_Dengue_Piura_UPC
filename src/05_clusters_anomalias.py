@@ -28,7 +28,7 @@ def main():
         media_semanal=("casos_total", "mean"),
         desv_semanal=("casos_total", "std"),
         max_semanal=("casos_total", "max"),
-        actividad=("casos_total", lambda s: (s > 0).mean()),
+        actividad=("casos_total", lambda s: (s > 0).sum() / max(s.notna().sum(), 1)),
     ).reset_index()
     rec = g[g["ano"] >= 2021].groupby("ubigeo")["casos_total"].mean().rename("reciente")
     ant = g[g["ano"] < 2021].groupby("ubigeo")["casos_total"].mean().rename("anterior")
@@ -40,7 +40,7 @@ def main():
               [["ubigeo", "pico_semana"]])
     per = per.merge(pico, on="ubigeo")
 
-    X = StandardScaler().fit_transform(per.drop(columns="ubigeo"))
+    X = StandardScaler().fit_transform(per.drop(columns="ubigeo").fillna(0))
     sil = {}
     for k in KS:
         km = KMeans(n_clusters=k, n_init=10, random_state=42)

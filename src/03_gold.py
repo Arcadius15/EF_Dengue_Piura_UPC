@@ -26,7 +26,7 @@ def _derivar(g):
     g["lag52"] = g.groupby("ubigeo", sort=False)["casos_total"].shift(52)
     g["ma4"] = (g.groupby("ubigeo", sort=False)["casos_total"]
                   .transform(lambda s: s.shift(1).rolling(4).mean()))
-    g["var_pct"] = np.where(g["lag1"] > 0, g["casos_total"] / g["lag1"] - 1, 0.0)
+    g["var_pct"] = np.where(g["lag1"] > 0, g["casos_total"] / g["lag1"] - 1, np.nan)
     sm = g["semana"].where(g["semana"] <= 52, 1)
     g["sin_sem"] = np.sin(2 * np.pi * sm / 52)
     g["cos_sem"] = np.cos(2 * np.pi * sm / 52)
@@ -56,13 +56,33 @@ def main():
                                    names=["ubigeo", "ano", "semana"])
         .to_frame(index=False), on="ubigeo", how="left")
     g = malla.merge(conteos, on=["ubigeo", "ano", "semana"], how="left")
-    g["sin_registro"] = g["casos_total"].isna()
+
+    # Regla cero vs faltante (doc 2.3): si el distrito tiene AL MENOS un registro
+    # en ese ano, la semana sin filas se considera cero CASOS REPORTADOS (el
+    # distrito estaba notificando). Si el distrito-año no tiene registros, la
+    # semana es FALTANTE (sin_datos=True) y NO se rellena con cero.
+    g["sin_datos"] = ~g.groupby(["ubigeo", "ano"])["casos_total"].transform(
+        lambda s: s.notna().any())
+    activos = ~g["sin_datos"]
     for col in ("casos_confirmados", "casos_probables", "casos_total"):
-        g[col] = g[col].fillna(0).astype(int)
-    g["casos_otros"] = g["casos_total"] - g["casos_confirmados"] - g["casos_probables"]
+        g.loc[activos, col] = g.loc[activos, col].fillna(0).astype(int)
+    g.loc[activos, "casos_otros"] = (g.loc[activos, "casos_total"]
+                                     - g.loc[activos, "casos_confirmados"]
+                                     - g.loc[activos, "casos_probables"])
     g["ord"] = _ord(g)
     g = _derivar(g)
     g["casos_t1"] = g.groupby("ubigeo", sort=False)["casos_total"].shift(-1)
+
+    with open("reportes/reglas_curacion.md", "w", encoding="utf-8") as f:
+        f.write("# Reglas de curación aplicadas (Gold)\n\n"
+                f"- Celdas distrito-semana en la malla: {len(g):,}\n"
+                f"- Faltantes reales (distrito sin registros en todo el año): "
+                f"{int(g['sin_datos'].sum()):,} → casos_total queda vacío (NaN)\n"
+                f"- Ceros reportados (distrito activo ese año, semana sin filas): "
+                f"{int((~g['sin_datos']).sum()) - len(conteos):,} → casos_total = 0\n"
+                f"- Semanas con registros observados: {len(conteos):,}\n"
+                "- Variables derivadas: solo con información pasada; una semana faltante "
+                "propaga NaN a lags y promedios (nunca se trató como 0).")
     g.to_csv("data/gold/gold_historico_piura.csv", index=False)
 
     a = pd.read_csv("data/silver/silver_actualizado_piura.csv", dtype={"ubigeo": str},
@@ -72,7 +92,7 @@ def main():
     ga.to_csv("data/gold/gold_actualizado_piura.csv", index=False)
 
     print(f"[03_gold] Historico: {len(g):,} filas distrito-semana "
-          f"({int(g['sin_registro'].sum()):,} sin registro) | Actualizado: {len(ga):,} filas")
+          f"({int(g['sin_datos'].sum()):,} faltantes reales) | Actualizado: {len(ga):,} filas")
 
 
 if __name__ == "__main__":
